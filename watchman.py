@@ -129,6 +129,7 @@ def extract_candidates(html: str) -> list[dict]:
 
 def main() -> int:
     seen = load_seen()
+    print(f"Checking URL: {TARGET_URL}")
 
     try:
         html = fetch_page(TARGET_URL)
@@ -144,6 +145,7 @@ def main() -> int:
     if not new_items:
         print(f"No new watches at or under £{PRICE_LIMIT_GBP:.2f}")
     else:
+        # TODO: Add macOS notification when a new watch below/equal threshold is found.
         print(f"New watches at or under £{PRICE_LIMIT_GBP:.2f}:")
         for item in sorted(new_items, key=lambda x: (x["price"], x["title"].lower())):
             print(f"- £{item['price']:.2f} | {item['title']}")
