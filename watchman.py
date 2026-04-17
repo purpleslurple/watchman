@@ -62,69 +62,36 @@ def fetch_page(url: str) -> str:
 def extract_candidates(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     results = []
-    seen_urls_this_page = set()
+    for product in soup.select("li.product"):
+        classes = set(product.get("class", []))
+        link = product.select_one("a.woocommerce-LoopProduct-link, a.woocommerce-loop-product__link")
+        if link is None:
+            continue
 
-    for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
+        href = link.get("href", "").strip()
+        if not href:
+            continue
+
         url = urljoin(BASE_URL, href)
-
-        if not url.startswith(BASE_URL):
-            continue
-
-        lower_url = url.lower()
-        if any(x in lower_url for x in [
-            "/category/",
-            "/tag/",
-            "/page/",
-            "/cart",
-            "/checkout",
-            "/my-account",
-            "/contact",
-            "/about",
-        ]):
-            continue
-
-        if url in seen_urls_this_page:
-            continue
-
-        container = a.parent
-        blob_parts = []
-
-        if a.get_text(" ", strip=True):
-            blob_parts.append(a.get_text(" ", strip=True))
-
-        if container:
-            blob_parts.append(container.get_text(" ", strip=True))
-
-        text_blob = " | ".join(x for x in blob_parts if x)
-        price = parse_price(text_blob)
-
-        if price is None:
-            continue
-
-        title = a.get_text(" ", strip=True)
+        title_el = product.select_one(".woocommerce-loop-product__title")
+        title = title_el.get_text(" ", strip=True) if title_el else ""
         if not title:
             continue
 
-        seen_urls_this_page.add(url)
-        results.append({
-            "title": title,
-            "url": url,
-            "price": price,
-            "raw": text_blob[:300],
-        })
+        price = parse_price(product.get_text(" ", strip=True))
+        if price is None:
+            continue
 
-    deduped = {}
-    for item in results:
-        key = item["url"]
-        if key not in deduped:
-            deduped[key] = item
-        else:
-            old = deduped[key]
-            if len(item["title"]) > len(old["title"]):
-                deduped[key] = item
+        results.append(
+            {
+                "title": title,
+                "url": url,
+                "price": price,
+                "available": "instock" in classes and "outofstock" not in classes,
+            }
+        )
 
-    return list(deduped.values())
+    return results
 
 
 def main() -> int:
@@ -140,13 +107,21 @@ def main() -> int:
     items = extract_candidates(html)
 
     qualifying = [x for x in items if x["price"] <= PRICE_LIMIT_GBP]
-    new_items = [x for x in qualifying if x["url"] not in seen]
+    unavailable = [x for x in qualifying if not x["available"]]
+    available = [x for x in qualifying if x["available"]]
+    new_items = [x for x in available if x["url"] not in seen]
 
     if not new_items:
-        print(f"No new watches at or under £{PRICE_LIMIT_GBP:.2f}")
+        print(f"No new available watches at or under £{PRICE_LIMIT_GBP:.2f}")
+        if unavailable:
+            print(f"{len(unavailable)} matching item(s) were reserved/unavailable")
     else:
+        print(f"Found {len(qualifying)} item(s) at or under £{PRICE_LIMIT_GBP:.2f}")
+        if unavailable:
+            print(f"Filtered out {len(unavailable)} reserved/unavailable item(s) from listing page")
+        print()
         # TODO: Add macOS notification when a new watch below/equal threshold is found.
-        print(f"New watches at or under £{PRICE_LIMIT_GBP:.2f}:")
+        print(f"New available watches at or under £{PRICE_LIMIT_GBP:.2f}:")
         for item in sorted(new_items, key=lambda x: (x["price"], x["title"].lower())):
             print(f"- £{item['price']:.2f} | {item['title']}")
             print(f"  {item['url']}")
