@@ -14,6 +14,7 @@ BASE_URL = "https://antiquewatchstore.com"
 TARGET_URL = "https://antiquewatchstore.com/watch-movements/"
 SEEN_FILE = Path.home() / ".antique_watchstore_seen.json"
 PRICE_LIMIT_GBP = 100.00
+MAX_PAGES = 10
 
 HEADERS = {
     "User-Agent": (
@@ -59,6 +60,12 @@ def fetch_page(url: str) -> str:
     return response.text
 
 
+def build_page_url(page_num: int) -> str:
+    if page_num == 1:
+        return TARGET_URL
+    return f"{TARGET_URL}?avia-element-paging={page_num}"
+
+
 def extract_candidates(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     results = []
@@ -94,17 +101,42 @@ def extract_candidates(html: str) -> list[dict]:
     return results
 
 
+def fetch_all_candidates() -> list[dict]:
+    all_items = []
+    seen_urls = set()
+
+    # Assumes WooCommerce-style paging: ?avia-element-paging=N.
+    # If this breaks, inspect the archive pagination and make this more robust.
+    for page_num in range(1, MAX_PAGES + 1):
+        page_url = build_page_url(page_num)
+        if page_num > 1:
+            print(f"Checking page {page_num}: {page_url}")
+
+        page_items = extract_candidates(fetch_page(page_url))
+        if not page_items:
+            return all_items
+
+        for item in page_items:
+            if item["url"] in seen_urls:
+                continue
+            seen_urls.add(item["url"])
+            all_items.append(item)
+
+    raise RuntimeError(
+        f"Reached page limit ({MAX_PAGES}). "
+        "Follow the pagination links the page already exposes."
+    )
+
+
 def main() -> int:
     seen = load_seen()
     print(f"Checking URL: {TARGET_URL}")
 
     try:
-        html = fetch_page(TARGET_URL)
+        items = fetch_all_candidates()
     except Exception as e:
         print(f"ERROR fetching page: {e}", file=sys.stderr)
         return 1
-
-    items = extract_candidates(html)
 
     qualifying = [x for x in items if x["price"] <= PRICE_LIMIT_GBP]
     unavailable = [x for x in qualifying if not x["available"]]
