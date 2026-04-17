@@ -42,7 +42,13 @@ Monitor antique watch listings and surface only meaningful opportunities (e.g., 
 - Document where seen-state is stored (`~/.antique_watchstore_seen.json`)
 
 ## Codex Session Traceability
-For Codex-assisted commits, prefer linking the commit back to the chat session that contains the `what` and `why` summary instead of creating a separate note file.
+For Codex-assisted commits, prefer a short `What`/`Why` summary in the commit body plus a link back to the chat session for the fuller rationale. Avoid separate note files unless there is a clear need.
+
+Preferred pattern:
+- Keep the commit subject normal and concise
+- Add a short `Why` section in the commit body
+- Add a short `What` section in the commit body
+- Add Codex trailers that point back to the chat session
 
 Recommended commit trailers:
 - `Codex-Session: <session-id>`
@@ -53,6 +59,13 @@ Example:
 ```text
 Add README and improve watchman logging
 
+Why:
+- make Codex-assisted commits traceable back to their chat rationale
+
+What:
+- document the workflow in the README
+- add a helper to print Codex commit trailers
+
 Codex-Session: 019d9985-031e-71e1-a607-beef867403db
 Codex-Thread: Locate codex folder
 ```
@@ -61,7 +74,8 @@ Lookup flow:
 - Read `Codex-Session` from the commit body
 - Search `~/.codex/session_index.jsonl` for that session id
 - Open the matching transcript from `~/.codex/sessions/...` or `~/.codex/archived_sessions/...`
-- Use the final chat summary as the rationale record for what changed and why
+- Use the commit body for the compact rationale
+- Use the chat transcript for the fuller discussion, assumptions, and dead ends
 
 Helper:
 - Run `python3 codex_session_trailers.py` to print trailers for the latest session
